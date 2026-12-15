@@ -86,4 +86,5 @@
 - Check: downloaded the tag's archive from GitHub, `zig fetch --save` into a scratch
   project, built and ran against `jev.module("jev")`. The `git+https` form of the URL was
   not tried from the development container (its proxy blocks Zig's own HTTPS).
-- Still open: `just live` with direct HTTPS access; macOS CI result.
+- CI on `main` for the tagged commit passed on Linux and macOS.
+- Still open: `just live` with direct HTTPS access.
