@@ -1,0 +1,21 @@
+{
+  "model": "jev-latest",
+  "state": "Stripe keeps failing. ASAP.",
+  "questions": {
+    "department": {
+      "type": "choice",
+      "instructions": "Which team should handle this",
+      "criteria": {
+        "billing": "Payment or subscription issues",
+        "technical": "Bugs or integration problems",
+        "sales": "Pricing or account questions"
+      }
+    },
+    "frustration": {
+      "type": "score",
+      "instructions": "How frustrated",
+      "criteria": ["Calm", "Frustrated", "Very angry"]
+    },
+    "is_urgent": { "type": "noul", "instructions": "The message conveys urgency" }
+  }
+}

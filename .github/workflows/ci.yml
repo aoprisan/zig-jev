@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - run: zig fmt --check src examples test build.zig
+      # Unit, fixture, compile-error and mock-server tests. No API key needed.
+      - run: zig build test --summary all
+      - name: Build the examples
+        run: |
+          for f in examples/*.zig; do
+            zig build-exe --dep jev -Mroot="$f" -Mjev=src/root.zig -fno-emit-bin
+          done
