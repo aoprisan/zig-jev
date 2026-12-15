@@ -12,7 +12,7 @@ const retry = @import("retry.zig");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 
-pub const version = "0.0.0";
+pub const version = "0.1.0";
 pub const default_base_url = "https://api.typesafe.ai";
 pub const default_model = "jev-latest";
 pub const api_key_env = "TYPESAFE_API_KEY";
@@ -66,6 +66,23 @@ pub const Request = struct {
     state: types.State,
     /// null: the client's model.
     model: ?[]const u8 = null,
+};
+
+/// Questions that are only known at run time, as JSON. See `docs/wire.md` for the shapes.
+pub const RawRequest = struct {
+    state: types.State,
+    /// A JSON object: question name to `{"type": "noul" | "choice" | "score" | "box", ...}`.
+    questions: std.json.Value,
+    /// Images by reference name. Needs the `TypeSafe-Danger-Zone-Images: true` header, which
+    /// goes in `Options.extra_headers`.
+    assets: ?std.json.Value = null,
+    /// null: the client's model.
+    model: ?[]const u8 = null,
+};
+
+pub const AskRawError = AskError || error{
+    /// `questions` is not a JSON object with at least one entry, or `assets` is not an object.
+    InvalidQuestions,
 };
 
 pub const AskError = error{
@@ -178,6 +195,29 @@ pub fn askResponse(c: *Client, comptime T: type, request: Request) AskError!wire
     const response = try c.post(body.written());
     defer c.gpa.free(response);
     return wire.decodeResponse(T, c.gpa, response, &c.last_error.diagnostics);
+}
+
+/// Send questions given as JSON and return the whole response body, parsed:
+/// `{"model": ..., "answers": {name: {...}}, "usage": {...}}`. Nothing in it is checked beyond
+/// being JSON. The caller calls `deinit` on the result. Retries, timeouts and errors are as
+/// for `ask`.
+pub fn askRaw(c: *Client, request: RawRequest) AskRawError!std.json.Parsed(std.json.Value) {
+    var body: Io.Writer.Allocating = .init(c.gpa);
+    defer body.deinit();
+    wire.encodeRawRequest(&body.writer, request.model orelse c.model, request.state, request.questions, request.assets) catch |err| switch (err) {
+        error.InvalidState => return error.InvalidState,
+        error.InvalidQuestions => return error.InvalidQuestions,
+        error.WriteFailed => return error.OutOfMemory,
+    };
+    const response = try c.post(body.written());
+    defer c.gpa.free(response);
+    return std.json.parseFromSlice(std.json.Value, c.gpa, response, .{}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {
+            c.last_error.diagnostics = .{ .reason = .invalid_json };
+            return error.UnexpectedResponse;
+        },
+    };
 }
 
 /// Prints the client without its key.

@@ -75,3 +75,20 @@ test "live: an unknown model is a BadRequest with the server's message" {
     try testing.expectEqual(400, live.client.last_error.status.?);
     try testing.expect(std.mem.indexOf(u8, live.client.last_error.message(), "Unknown model") != null);
 }
+
+test "live: askRaw with a question built at run time" {
+    var live: Live = undefined;
+    try live.init();
+    defer live.deinit();
+
+    const questions = try std.json.parseFromSlice(std.json.Value, testing.allocator,
+        \\{"greeting":{"type":"noul","instructions":"Is this a greeting?"}}
+    , .{});
+    defer questions.deinit();
+
+    const parsed = try live.client.askRaw(.{ .state = .{ .text = "Good morning!" }, .questions = questions.value });
+    defer parsed.deinit();
+    const answer = parsed.value.object.get("answers").?.object.get("greeting").?.object;
+    try testing.expectEqualStrings("noul", answer.get("type").?.string);
+    try testing.expect(answer.get("noul").? == .float or answer.get("noul").? == .integer);
+}

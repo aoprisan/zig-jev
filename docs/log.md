@@ -64,3 +64,18 @@
   cancel. They use the real clock with waits of 20 to 150 ms; 40 runs in a row passed.
 - Not done here: retries against the live API (a real 429 or 529 cannot be provoked on
   demand), and a run under a simulated `Io` (M5, norn).
+
+## 2026-12-15: M4 raw mode, examples, packaging
+
+- `Client.askRaw(RawRequest)`: questions (and optional `assets`) as `std.json.Value`,
+  the whole response body back as `std.json.Parsed(std.json.Value)`. Only checks that
+  `questions` is a non-empty object; same retries, timeouts and errors as `ask`.
+- `examples/gate.zig`, `examples/battery.zig`. All three examples and `zig build live`
+  (3 tests, one for raw mode) ran against the live API through the local forwarder, as
+  in M2. Images and `box` questions were not sent.
+- Version 0.1.0 in `build.zig.zon` and the User-Agent. Packaging check: `git archive` of
+  the tree, `zig fetch --save` of that tarball into a scratch project, which built and
+  ran against `jev.module("jev")`. Fetching by git URL and tag was not tried.
+- README: install, question types, errors, raw mode.
+- Open before tagging v0.1.0: the README says MIT but there is no LICENSE file (it needs
+  the copyright holder's name), and the work is on a branch, not on `main`.

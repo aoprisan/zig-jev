@@ -107,7 +107,7 @@ pub const Client = struct {
     pub fn deinit(c: *Client) void;
     pub fn ask(c: *Client, comptime T: type, req: Request) AskError!T;
     pub fn askResponse(c: *Client, comptime T: type, req: Request) AskError!Response(T);
-    pub fn askRaw(c: *Client, req: RawRequest) !std.json.Parsed(std.json.Value);   // M4
+    pub fn askRaw(c: *Client, req: RawRequest) AskRawError!std.json.Parsed(std.json.Value);
 };
 ```
 
@@ -169,7 +169,7 @@ pub const Client = struct {
 | M1 | Types + comptime mapping incl. `jev_meta` + JSON encode/decode | Fixture tests pass | Done 2026-12-15 |
 | M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | Done 2026-12-15 over plain HTTP to a local forwarder; direct `https://` from Zig still to be run on a machine without a mandatory proxy |
 | M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | Done 2026-12-15 |
-| M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | |
+| M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | Code, docs and examples done 2026-12-15; version is 0.1.0 and `zig fetch` works from a tarball of the tree. Not tagged yet: needs a LICENSE file and a merge to `main` |
 | M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 | |
 
 ## 6. Examples to ship

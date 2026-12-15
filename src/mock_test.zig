@@ -314,3 +314,49 @@ test "canceling the caller stops a pending request" {
     while (mock.count == 0) try testing.io.sleep(.fromMilliseconds(5), .awake);
     try testing.expectError(error.Canceled, future.cancel(testing.io));
 }
+
+test "askRaw sends run-time questions and returns the parsed body" {
+    var mock: Mock = undefined;
+    try mock.start(&.{ .{ .respond = .{ .status = .service_unavailable, .body = "" } }, .{ .respond = .{} } });
+    defer mock.stop();
+    var c = try mock.client(quick);
+    defer c.deinit();
+
+    const questions = try std.json.parseFromSlice(std.json.Value, testing.allocator,
+        \\{"q":{"type":"noul","instructions":"Is this a greeting?"}}
+    , .{});
+    defer questions.deinit();
+
+    const parsed = try c.askRaw(.{ .state = .{ .text = "hello" }, .questions = questions.value });
+    defer parsed.deinit();
+    const answer = parsed.value.object.get("answers").?.object.get("q").?.object;
+    try testing.expectEqualStrings("noul", answer.get("type").?.string);
+    try testing.expectApproxEqAbs(0.98, answer.get("noul").?.float, 1e-9);
+    try testing.expectEqual(2, c.last_error.attempts); // retried like `ask`
+}
+
+test "askRaw refuses questions that are not a non-empty object, before sending" {
+    var mock: Mock = undefined;
+    try mock.start(&.{.{ .respond = .{} }});
+    defer mock.stop();
+    var c = try mock.client(quick);
+    defer c.deinit();
+
+    const empty: std.json.Value = .{ .object = .empty };
+    try testing.expectError(error.InvalidQuestions, c.askRaw(.{ .state = .{ .text = "x" }, .questions = empty }));
+    try testing.expectError(error.InvalidQuestions, c.askRaw(.{ .state = .{ .text = "x" }, .questions = .{ .string = "q" } }));
+    try testing.expectEqual(0, mock.count);
+}
+
+test "askRaw: a 200 that is not JSON is UnexpectedResponse" {
+    var mock: Mock = undefined;
+    try mock.start(&.{.{ .respond = .{ .body = "<html>" } }});
+    defer mock.stop();
+    var c = try mock.client(quick);
+    defer c.deinit();
+
+    const questions = try std.json.parseFromSlice(std.json.Value, testing.allocator, "{\"q\":{\"type\":\"noul\"}}", .{});
+    defer questions.deinit();
+    try testing.expectError(error.UnexpectedResponse, c.askRaw(.{ .state = .{ .text = "x" }, .questions = questions.value }));
+    try testing.expectEqual(.invalid_json, c.last_error.diagnostics.reason);
+}

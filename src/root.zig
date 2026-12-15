@@ -28,6 +28,7 @@ pub const RetryPolicy = retry.Policy;
 pub const Response = wire.Response;
 pub const Diagnostics = wire.Diagnostics;
 pub const encodeRequest = wire.encodeRequest;
+pub const encodeRawRequest = wire.encodeRawRequest;
 pub const decodeResponse = wire.decodeResponse;
 pub const stateJson = wire.stateJson;
 

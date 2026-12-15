@@ -23,6 +23,35 @@ pub fn encodeRequest(comptime T: type, w: *Writer, model: []const u8, state: typ
     try w.writeAll("}");
 }
 
+pub const EncodeRawError = EncodeError || error{InvalidQuestions};
+
+/// Write the body of `POST /v1/systemone` from questions built at run time.
+///
+/// `error.InvalidQuestions`: `questions` is not an object with at least one entry, or `assets`
+/// is given and is not an object. What is inside them is left to the API to check.
+pub fn encodeRawRequest(
+    w: *Writer,
+    model: []const u8,
+    state: types.State,
+    questions: std.json.Value,
+    assets: ?std.json.Value,
+) EncodeRawError!void {
+    if (questions != .object or questions.object.count() == 0) return error.InvalidQuestions;
+    if (assets) |a| if (a != .object) return error.InvalidQuestions;
+
+    try w.writeAll("{\"model\":");
+    try std.json.Stringify.encodeJsonString(model, .{}, w);
+    try w.writeAll(",\"state\":");
+    try writeState(w, state);
+    try w.writeAll(",\"questions\":");
+    try std.json.Stringify.value(questions, .{}, w);
+    if (assets) |a| {
+        try w.writeAll(",\"assets\":");
+        try std.json.Stringify.value(a, .{}, w);
+    }
+    try w.writeAll("}");
+}
+
 fn writeState(w: *Writer, state: types.State) EncodeError!void {
     switch (state) {
         .text => |text| try std.json.Stringify.encodeJsonString(text, .{}, w),
@@ -489,4 +518,26 @@ test "response: allocation failure is reported as OutOfMemory and leaks nothing"
             _ = try decodeResponse(Triage, gpa, @embedFile("testdata/response_triage.json"), null);
         }
     }.run, .{});
+}
+
+test "encodeRawRequest writes questions and assets as given" {
+    const questions = try std.json.parseFromSlice(std.json.Value, testing.allocator,
+        \\{"where":{"type":"box","instructions":"Where is the logo?"}}
+    , .{});
+    defer questions.deinit();
+    const assets = try std.json.parseFromSlice(std.json.Value, testing.allocator,
+        \\{"img1":{"type":"image","data":"AAAA"}}
+    , .{});
+    defer assets.deinit();
+
+    var buffer: [512]u8 = undefined;
+    var w: Writer = .fixed(&buffer);
+    try encodeRawRequest(&w, "jev-latest", .{ .text = "see img1" }, questions.value, assets.value);
+    try testing.expectEqualStrings(
+        \\{"model":"jev-latest","state":"see img1","questions":{"where":{"type":"box","instructions":"Where is the logo?"}},"assets":{"img1":{"type":"image","data":"AAAA"}}}
+    , w.buffered());
+
+    w = .fixed(&buffer);
+    try testing.expectError(error.InvalidQuestions, encodeRawRequest(&w, "m", .{ .text = "x" }, .{ .array = .init(testing.allocator) }, null));
+    try testing.expectError(error.InvalidQuestions, encodeRawRequest(&w, "m", .{ .text = "x" }, questions.value, .{ .bool = true }));
 }
