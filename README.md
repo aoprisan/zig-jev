@@ -149,8 +149,19 @@ in plain text to the proxy.
 
 ## Requirements
 
-Zig 0.16.x.
+Zig 0.16.x, standard library only. Developed and tested on Linux; CI also runs macOS.
+Windows is untried.
+
+## Development
+
+```bash
+just ci
+```
+
+runs the format check and the tests (no API key needed). `just live` runs the tests
+against the real API and needs `TYPESAFE_API_KEY`. Changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT. Not affiliated with TypeSafe AI.
+MIT, see [LICENSE](LICENSE). Not affiliated with TypeSafe AI.
