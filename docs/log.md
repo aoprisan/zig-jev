@@ -16,3 +16,18 @@
 - Nothing was sent to the live API (no key in the session).
 - The draft types in DESIGN.md do not match the wire in several places (score levels,
   answer fields, retry defaults); listed in `docs/wire.md` section 11. To settle before M1.
+
+## 2026-12-15: M1 types, comptime mapping, JSON
+
+- `docs/DESIGN.md` brought in line with `docs/wire.md`: wire names in `jev_meta`
+  (`instructions`, `criteria`), required score levels, richer answer types, the reference
+  SDKs' retry defaults, 64k/32k context. `jev_meta` moved from M4 to M1 because a score
+  cannot be sent without its levels.
+- `src/types.zig`, `src/rubric.zig`, `src/wire.zig`: `Yes`, `Choice(E)`, `Score`, `State`,
+  `questionsJson` (built at compile time), `encodeRequest`, `decodeResponse`, `Diagnostics`.
+- Tests: fixtures in `src/testdata/` from the API reference examples; 11 rubrics in
+  `test/compile_errors/` that must fail with a given message. `just ci` passes.
+- README: gateway list now names the documented ones (OpenRouter, Vercel, Pydantic);
+  Runware and Cloudflare were dropped because TypeSafe's docs do not mention them.
+- Decisions made here that are open to change: `f32` for all numbers; typed rubrics take
+  string instructions only; a choice answer must carry a probability for every option.

@@ -13,8 +13,16 @@ const jev = @import("jev");
 
 const Triage = struct {
     urgent: jev.Yes,                                          // .probability
-    category: jev.Choice(enum { billing, technical, other }),  // .value, .probabilities
-    severity: jev.Score,                                      // .value
+    category: jev.Choice(enum { billing, technical, other }),  // .value, .confidence, .probabilities
+    severity: jev.Score,                                      // .value, .confidence, .probabilities()
+
+    pub const jev_meta = .{
+        .urgent = .{ .instructions = "The customer needs action within 24 hours" },
+        .severity = .{
+            .instructions = "How much harm the issue causes the customer",
+            .criteria = .{ "No real harm", "An inconvenience", "Money or access lost" },
+        },
+    };
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -31,16 +39,19 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
-> Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md).
+> Status: in progress. The types, the compile-time mapping and JSON encoding/decoding exist
+> (`jev.encodeRequest`, `jev.decodeResponse`); the HTTP client (`jev.Client`) does not yet.
+> See [docs/DESIGN.md](docs/DESIGN.md) and [docs/wire.md](docs/wire.md).
 
 ## Features (planned)
 
 - Questions as Zig types, checked at compile time. A typo in a choice is a compile error.
-- Per-field descriptions and thresholds via a `pub const jev_meta` declaration on the struct.
+- Per-field instructions and criteria via a `pub const jev_meta` declaration on the struct.
+  A score's levels are required; a mistake in `jev_meta` is a compile error naming the field.
 - Built on `std.Io`, `std.http.Client` and `std.json`. No dependencies.
 - Works with any gateway that speaks the TypeSafe API: TypeSafe directly, OpenRouter,
-  Vercel AI Gateway, Runware, Cloudflare AI Gateway (set `base_url` and the key).
-- Retries with backoff and jitter on 429 / 5xx, honouring `Retry-After`. Per-call timeout.
+  Vercel AI Gateway, Pydantic AI Gateway (set `base_url`, the key and the gateway's model id).
+- Retries with backoff and jitter on 408 / 429 / 5xx, honouring `Retry-After`. Per-attempt timeout.
 - Raw mode: send and receive `std.json.Value` when questions are only known at run time.
 - Tested under [norn](https://github.com/aoprisan/norn) simulated network faults.
 
@@ -51,8 +62,8 @@ pub fn main(init: std.process.Init) !void {
 | `api_key`       | `TYPESAFE_API_KEY`       | required                    |
 | `base_url`      | `TYPESAFE_BASE_URL`      | `https://api.typesafe.ai`   |
 | `model`         | `TYPESAFE_DEFAULT_MODEL` | `jev-latest`                |
-| `timeout`       |                          | 10 s                        |
-| `max_retries`   |                          | 3                           |
+| `timeout`       |                          | 10 s per attempt            |
+| `max_retries`   |                          | 2                           |
 
 ## Requirements
 

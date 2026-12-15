@@ -1,5 +1,5 @@
-// Target shape of the triage example. Not compiled yet: APIs follow docs/DESIGN.md
-// and must be adjusted to the real Zig 0.16 std and the real Jev wire format.
+// Target shape of the triage example. The rubric matches the library as of M1; the
+// client (`jev.Client`) arrives in M2, so this does not compile yet.
 const std = @import("std");
 const jev = @import("jev");
 
@@ -9,13 +9,19 @@ const Triage = struct {
     severity: jev.Score,
 
     pub const jev_meta = .{
-        .urgent = .{ .description = "The customer needs action within 24 hours" },
-        .category = .{ .criteria = .{
-            .billing = "payments, refunds, invoices, duplicate charges",
-            .technical = "bugs, errors, outages, login problems",
-            .other = "anything else",
-        } },
-        .severity = .{ .description = "How much harm the issue causes the customer" },
+        .urgent = .{ .instructions = "The customer needs action within 24 hours" },
+        .category = .{
+            .instructions = "What is the ticket about?",
+            .criteria = .{
+                .billing = "payments, refunds, invoices, duplicate charges",
+                .technical = "bugs, errors, outages, login problems",
+                .other = "anything else",
+            },
+        },
+        .severity = .{
+            .instructions = "How much harm the issue causes the customer",
+            .criteria = .{ "No real harm", "An inconvenience", "Money or access lost" },
+        },
     };
 };
 

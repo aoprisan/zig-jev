@@ -31,10 +31,10 @@ example name="triage": check-zig
     zig build example -Dname={{name}}
 
 fmt:
-    zig fmt src examples build.zig
+    zig fmt src examples test build.zig
 
 fmt-check:
-    zig fmt --check src examples build.zig
+    zig fmt --check src examples test build.zig
 
 docs: check-zig
     zig build docs
