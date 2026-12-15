@@ -79,3 +79,12 @@
 - README: install, question types, errors, raw mode.
 - Open before tagging v0.1.0: the README says MIT but there is no LICENSE file (it needs
   the copyright holder's name), and the work is on a branch, not on `main`.
+
+## 2026-12-15: v0.1.0 tagged
+
+- Merged to `main` (pull request 1) and tagged `v0.1.0` on the merge commit.
+- Check: downloaded the tag's archive from GitHub, `zig fetch --save` into a scratch
+  project, built and ran against `jev.module("jev")`. The `git+https` form of the URL was
+  not tried from the development container (its proxy blocks Zig's own HTTPS).
+- CI on `main` for the tagged commit passed on Linux and macOS.
+- Still open: `just live` with direct HTTPS access.

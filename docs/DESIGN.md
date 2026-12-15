@@ -169,7 +169,7 @@ pub const Client = struct {
 | M1 | Types + comptime mapping incl. `jev_meta` + JSON encode/decode | Fixture tests pass | Done 2026-12-15 |
 | M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | Done 2026-12-15 over plain HTTP to a local forwarder; direct `https://` from Zig still to be run on a machine without a mandatory proxy |
 | M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | Done 2026-12-15 |
-| M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | Code, docs and examples done 2026-12-15; version is 0.1.0 and `zig fetch` works from a tarball of the tree. Not tagged yet: needs a LICENSE file and a merge to `main` |
+| M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | Done 2026-12-15: tagged `v0.1.0`; a scratch project built against the tag's archive |
 | M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 | |
 
 ## 6. Examples to ship
