@@ -96,14 +96,14 @@ pub const Client = struct {
 
 ## 5. Milestones
 
-| M  | Content | Done when |
-|----|---------|-----------|
-| M0 | Read docs + reference SDKs; write `docs/wire.md` | Real examples for all three question kinds and errors |
-| M1 | Types + comptime mapping + JSON encode/decode | Fixture tests pass |
-| M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live |
-| M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass |
-| M4 | `askRaw`, `jev_meta`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 |
-| M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 |
+| M  | Content | Done when | Status |
+|----|---------|-----------|--------|
+| M0 | Read docs + reference SDKs; write `docs/wire.md` | Real examples for all three question kinds and errors | Written 2026-12-15, awaiting review; open points in `docs/wire.md` §11 |
+| M1 | Types + comptime mapping + JSON encode/decode | Fixture tests pass | |
+| M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | |
+| M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | |
+| M4 | `askRaw`, `jev_meta`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | |
+| M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 | |
 
 ## 6. Examples to ship
 
