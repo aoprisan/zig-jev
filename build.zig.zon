@@ -1,0 +1,12 @@
+.{
+    .name = .jev,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.16.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+    },
+    .fingerprint = 0x1beddc0fc6a1d8b9,
+}
