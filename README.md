@@ -40,8 +40,9 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
-> Status: in progress. `jev.Client` sends one request per call and maps HTTP errors to Zig
-> errors (details in `client.last_error`). Retries, timeouts and raw mode are not written yet.
+> Status: in progress. `jev.Client` sends the request, retries with backoff, times out slow
+> attempts and maps HTTP errors to Zig errors (details in `client.last_error`). Raw mode is
+> not written yet.
 > See [docs/DESIGN.md](docs/DESIGN.md) and [docs/wire.md](docs/wire.md).
 
 ## Features (planned)
@@ -65,8 +66,12 @@ pub fn main(init: std.process.Init) !void {
 | `model`         | `TYPESAFE_DEFAULT_MODEL` | `jev-latest`                |
 | `environ`       |                          | none: pass `init.environ_map` to read the variables |
 | `extra_headers` |                          | none                        |
-| `timeout`       |                          | 10 s per attempt (planned)  |
-| `max_retries`   |                          | 2 (planned)                 |
+| `timeout`       |                          | 10 s per attempt; `null` for none |
+| `retry`         |                          | 2 retries, 0.5 s doubling to 5 s, 25% jitter, 30 s per call |
+
+Retried: 408, 429, every 5xx, connection errors and timeouts. `retry-after-ms` and
+`Retry-After` replace the backoff wait. `.retry = .none` sends once. The timeout needs an
+`Io` that can run tasks concurrently (the default one can).
 
 Proxy variables (`HTTPS_PROXY` and friends) are ignored. Zig 0.16's `std.http.Client` does
 not start TLS inside a proxy tunnel, so honouring them would send the request, key included,

@@ -8,6 +8,7 @@ const Allocator = std.mem.Allocator;
 const Io = std.Io;
 
 const errors = @import("errors.zig");
+const retry = @import("retry.zig");
 const types = @import("types.zig");
 const wire = @import("wire.zig");
 
@@ -18,6 +19,7 @@ pub const api_key_env = "TYPESAFE_API_KEY";
 pub const base_url_env = "TYPESAFE_BASE_URL";
 pub const default_model_env = "TYPESAFE_DEFAULT_MODEL";
 
+const retry_count_header = "X-TypeSafe-Retry-Count";
 const system_one_path = "/v1/systemone";
 const ident = "jev-zig/" ++ version;
 const runtime = "zig/" ++ builtin.zig_version_string ++ " (" ++ @tagName(builtin.os.tag) ++ "; " ++ @tagName(builtin.cpu.arch) ++ ")";
@@ -39,6 +41,13 @@ pub const Options = struct {
     /// Sent with every request, for example a gateway's own key. Headers the client sets itself
     /// (Authorization, Accept, Content-Type, User-Agent, X-TypeSafe-*) cannot be replaced.
     extra_headers: []const std.http.Header = &.{},
+    /// Limit on one attempt, from connecting to the last byte of the response. null: no limit.
+    /// The limit is enforced by running the attempt as a concurrent task of `io` and canceling
+    /// it, so `gpa` must be usable from such a task. An `io` that cannot run tasks concurrently
+    /// cannot enforce it, and attempts then run without a limit.
+    timeout: ?Io.Duration = .fromSeconds(10),
+    /// When to send a failed request again.
+    retry: retry.Policy = .{},
 };
 
 pub const InitError = error{
@@ -82,6 +91,8 @@ pub const AskError = error{
     UnexpectedResponse,
     /// No complete response: DNS, connect, TLS, reset. See `last_error.transport`.
     ConnectionFailed,
+    /// An attempt took longer than `Options.timeout`.
+    Timeout,
     Canceled,
     OutOfMemory,
 };
@@ -94,7 +105,10 @@ url: []const u8,
 /// `Bearer <key>`. Never logged, printed or copied into an error.
 authorization: []const u8,
 model: []const u8,
-headers: []const std.http.Header,
+/// The last entry is a spare slot for `X-TypeSafe-Retry-Count`.
+headers: []std.http.Header,
+timeout: ?Io.Duration,
+retry_policy: retry.Policy,
 /// Details of the most recent call: status, server message, request id.
 last_error: errors.ErrorInfo = .{},
 
@@ -124,6 +138,7 @@ pub fn init(gpa: Allocator, io: Io, options: Options) InitError!Client {
         .{ .name = "Accept", .value = "application/json" },
         .{ .name = "X-TypeSafe-SDK", .value = ident },
         .{ .name = "X-TypeSafe-Runtime", .value = runtime },
+        .{ .name = retry_count_header, .value = "0" },
     });
 
     const client: Client = .{
@@ -133,6 +148,8 @@ pub fn init(gpa: Allocator, io: Io, options: Options) InitError!Client {
         .authorization = try std.mem.concat(a, u8, &.{ "Bearer ", key }),
         .model = try a.dupe(u8, resolve(options.model, options.environ, default_model_env) orelse default_model),
         .headers = try headers.toOwnedSlice(a),
+        .timeout = options.timeout,
+        .retry_policy = options.retry,
         .arena = arena,
     };
     return client;
@@ -178,13 +195,103 @@ const PostError = error{
     ServerError,
     UnexpectedStatus,
     ConnectionFailed,
+    Timeout,
     Canceled,
     OutOfMemory,
 };
 
-/// Send one request and return the body of a 2xx response. Caller frees it with `c.gpa`.
+/// Send the request, again after a retryable failure, and return the body of a 2xx response.
+/// Caller frees it with `c.gpa`. All waiting goes through the client's `Io`.
 fn post(c: *Client, body: []const u8) PostError![]u8 {
+    const io = c.http.io;
+    const start = Io.Timestamp.now(io, .awake);
+    var retries: u8 = 0;
+    while (true) {
+        const result = c.attemptTimed(body, retries);
+        c.last_error.attempts = retries + 1;
+        const err = if (result) |text| return text else |err| err;
+        if (retries >= c.retry_policy.max_retries or !c.retryable(err)) return err;
+
+        var random_bytes: [4]u8 = undefined;
+        io.random(&random_bytes);
+        const random = @as(f32, @floatFromInt(std.mem.readInt(u32, &random_bytes, .little) >> 8)) / (1 << 24);
+        const wait = c.retry_policy.delay(retries + 1, c.last_error.retry_after_ms, random);
+        if (!c.retry_policy.allows(start.untilNow(io, .awake), wait)) return err;
+        try io.sleep(wait, .awake);
+        retries += 1;
+    }
+}
+
+fn retryable(c: *const Client, err: PostError) bool {
+    return switch (err) {
+        error.Timeout => true,
+        // Trying again cannot change these two.
+        error.ConnectionFailed => if (c.last_error.transport) |cause| switch (cause) {
+            error.StreamTooLong, error.UnsupportedCompressionMethod => false,
+            else => true,
+        } else true,
+        error.Canceled, error.OutOfMemory => false,
+        else => retry.retryableStatus(c.last_error.status orelse return false),
+    };
+}
+
+const Race = union(enum) {
+    response: PostError![]u8,
+    timer: Io.Cancelable!void,
+};
+
+/// One attempt, given up with `error.Timeout` once `c.timeout` has passed.
+fn attemptTimed(c: *Client, body: []const u8, retries: u8) PostError![]u8 {
+    const io = c.http.io;
+    const timeout = c.timeout orelse return c.attempt(body, retries);
+
+    var buffer: [2]Race = undefined;
+    var select: Io.Select(Race) = .init(io, &buffer);
+    select.concurrent(.response, attempt, .{ c, body, retries }) catch return c.attempt(body, retries);
+    select.concurrent(.timer, Io.sleep, .{ io, timeout, .awake }) catch {};
+
+    const first = select.await() catch {
+        // The caller canceled us: stop the attempt and drop what it may have fetched.
+        while (select.cancel()) |rest| c.discard(rest);
+        return error.Canceled;
+    };
+    switch (first) {
+        .response => |result| {
+            select.cancelDiscard(); // only the timer is left, and it holds nothing
+            return result;
+        },
+        .timer => {
+            // Time is up. An attempt that finished at the same moment still counts.
+            var finished: ?[]u8 = null;
+            while (select.cancel()) |rest| switch (rest) {
+                .response => |result| finished = result catch null,
+                .timer => {},
+            };
+            if (finished) |text| return text;
+            const request_id = c.last_error;
+            c.last_error = .{};
+            c.last_error.setRequestId(request_id.requestId());
+            return error.Timeout;
+        },
+    }
+}
+
+fn discard(c: *Client, race: Race) void {
+    switch (race) {
+        .response => |result| if (result) |text| c.gpa.free(text) else |_| {},
+        .timer => {},
+    }
+}
+
+/// Send one request and return the body of a 2xx response. Caller frees it with `c.gpa`.
+fn attempt(c: *Client, body: []const u8, retries: u8) PostError![]u8 {
     c.last_error = .{};
+    var count_buffer: [3]u8 = undefined;
+    const retry_slot = &c.headers[c.headers.len - 1];
+    retry_slot.value = std.fmt.bufPrint(&count_buffer, "{d}", .{retries}) catch unreachable;
+    defer retry_slot.value = "0";
+    // The count is only sent on a retry, as the reference SDKs do.
+    const extra_headers = if (retries == 0) c.headers[0 .. c.headers.len - 1] else c.headers;
     const uri = std.Uri.parse(c.url) catch unreachable; // checked in init
 
     var request = c.http.request(.POST, uri, .{
@@ -194,7 +301,7 @@ fn post(c: *Client, body: []const u8) PostError![]u8 {
             .user_agent = .{ .override = ident },
             .content_type = .{ .override = "application/json" },
         },
-        .extra_headers = c.headers,
+        .extra_headers = extra_headers,
     }) catch |err| return c.transport(err);
     defer request.deinit();
 
@@ -369,7 +476,7 @@ test "extra headers are kept, except the ones the client owns" {
         },
     });
     defer c.deinit();
-    try testing.expectEqual(4, c.headers.len);
+    try testing.expectEqual(5, c.headers.len); // 1 kept, 3 of ours, the retry-count slot
     try testing.expectEqualStrings("cf-aig-authorization", c.headers[0].name);
     for (c.headers) |header| try testing.expect(!std.mem.eql(u8, header.value, "Bearer other") and !std.mem.eql(u8, header.value, "spoof"));
 }

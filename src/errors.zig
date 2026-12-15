@@ -11,6 +11,8 @@ pub const ErrorInfo = struct {
     status: ?u16 = null,
     /// The wait the server asked for through `retry-after-ms` or `Retry-After`.
     retry_after_ms: ?u64 = null,
+    /// How many times the request was sent in the last call, retries included.
+    attempts: u8 = 0,
     /// For `error.ConnectionFailed`: the underlying error.
     transport: ?anyerror = null,
     /// For `error.UnexpectedResponse`: which field of the body was wrong.

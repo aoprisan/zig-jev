@@ -96,8 +96,9 @@ pub const Options = struct {
     model: ?[]const u8 = null,       // null -> TYPESAFE_DEFAULT_MODEL or jev-latest
     environ: ?*const std.process.Environ.Map = null, // init.environ_map; null -> no env lookup
     extra_headers: []const std.http.Header = &.{},
-    timeout: std.Io.Duration = .fromSeconds(10),   // per attempt (M3)
-    max_retries: u8 = 2,                            // (M3)
+    timeout: ?std.Io.Duration = .fromSeconds(10),  // per attempt; null -> none
+    retry: RetryPolicy = .{},   // max_retries, initial_delay, max_delay, jitter,
+                                // respect_retry_after, budget; `.none` to send once
 };
 
 pub const Client = struct {
@@ -133,7 +134,15 @@ pub const Client = struct {
   jitter; `retry-after-ms` then `Retry-After` replace it; 30 s total budget. Retries send
   `X-TypeSafe-Retry-Count`.
 - All waiting goes through `io` (sleep, timeouts), never real time: this is what lets
-  norn test it in virtual time.
+  norn test it in virtual time. The backoff wait is `io.sleep`, the budget is measured with
+  `Io.Timestamp.now(io, .awake)`, and jitter comes from `io.random`.
+- Timeout: `std.http.Client` in 0.16 has no timeout of its own. Each attempt runs as a
+  task in an `Io.Select` next to an `io.sleep` task; whichever finishes first wins and the
+  other is canceled. No threads of our own: the tasks are `io`'s. If `io` cannot run tasks
+  concurrently (`error.ConcurrencyUnavailable`) the attempt runs without a limit.
+  `error.Timeout` is its own error; `last_error.attempts` counts the sends.
+- The arithmetic (`src/retry.zig`) takes the elapsed time and the random number as
+  arguments, so it is tested without a clock.
 - No logging of the API key. Error type does not contain the key.
 - Errors carry the status, a message extracted as in `wire.md` section 4, and the
   `x-typesafe-request-id`.
@@ -159,7 +168,7 @@ pub const Client = struct {
 | M0 | Read docs + reference SDKs; write `docs/wire.md` | Real examples for all three question kinds and errors | Done 2026-12-15; checked live in M2 |
 | M1 | Types + comptime mapping incl. `jev_meta` + JSON encode/decode | Fixture tests pass | Done 2026-12-15 |
 | M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | Done 2026-12-15 over plain HTTP to a local forwarder; direct `https://` from Zig still to be run on a machine without a mandatory proxy |
-| M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | |
+| M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | Done 2026-12-15 |
 | M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | |
 | M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 | |
 

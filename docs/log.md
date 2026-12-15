@@ -49,3 +49,18 @@
   `api.typesafe.ai`. Run `just live` on a machine with direct access to close that.
 - `docs/wire.md`: `/v1/models` returns `release_date` as a timestamp, not a date.
 - `zig build live` now has real tests; they skip unless `TYPESAFE_API_KEY` is set.
+
+## 2026-12-15: M3 retries and timeouts
+
+- `src/retry.zig`: `RetryPolicy` (2 retries, 0.5 s doubling to 5 s, 25% subtractive jitter,
+  server hint, 30 s budget) as pure arithmetic with its own tests.
+- `src/Client.zig`: retry loop around one attempt; waits with `io.sleep`, measures the
+  budget on the `.awake` clock, jitter from `io.random`. Per-attempt timeout by racing the
+  attempt against a sleep in `Io.Select`. New `error.Timeout`, `last_error.attempts`,
+  `X-TypeSafe-Retry-Count` on retries only. `Options.timeout` and `Options.retry`.
+- `src/mock_test.zig`: a scripted loopback `std.http.Server` (respond, hang, drop). 11
+  tests: 429/529/200, 500 until giving up, 400/401/422 not retried, `retry-after-ms`,
+  budget, `.none`, dropped connection, timeout then success, timeout to the end, caller
+  cancel. They use the real clock with waits of 20 to 150 ms; 40 runs in a row passed.
+- Not done here: retries against the live API (a real 429 or 529 cannot be provoked on
+  demand), and a run under a simulated `Io` (M5, norn).
