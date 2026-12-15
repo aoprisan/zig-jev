@@ -26,10 +26,11 @@ const Triage = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
-    var client = try jev.Client.init(init.gpa, .{}); // reads TYPESAFE_API_KEY
+    // Reads TYPESAFE_API_KEY from the environment.
+    var client = try jev.Client.init(init.gpa, init.io, .{ .environ = init.environ_map });
     defer client.deinit();
 
-    const d = try client.ask(Triage, init.io, .{
+    const d = try client.ask(Triage, .{
         .state = .{ .text = "I was charged twice for one order. Please fix this today." },
     });
 
@@ -39,8 +40,8 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
-> Status: in progress. The types, the compile-time mapping and JSON encoding/decoding exist
-> (`jev.encodeRequest`, `jev.decodeResponse`); the HTTP client (`jev.Client`) does not yet.
+> Status: in progress. `jev.Client` sends one request per call and maps HTTP errors to Zig
+> errors (details in `client.last_error`). Retries, timeouts and raw mode are not written yet.
 > See [docs/DESIGN.md](docs/DESIGN.md) and [docs/wire.md](docs/wire.md).
 
 ## Features (planned)
@@ -62,8 +63,14 @@ pub fn main(init: std.process.Init) !void {
 | `api_key`       | `TYPESAFE_API_KEY`       | required                    |
 | `base_url`      | `TYPESAFE_BASE_URL`      | `https://api.typesafe.ai`   |
 | `model`         | `TYPESAFE_DEFAULT_MODEL` | `jev-latest`                |
-| `timeout`       |                          | 10 s per attempt            |
-| `max_retries`   |                          | 2                           |
+| `environ`       |                          | none: pass `init.environ_map` to read the variables |
+| `extra_headers` |                          | none                        |
+| `timeout`       |                          | 10 s per attempt (planned)  |
+| `max_retries`   |                          | 2 (planned)                 |
+
+Proxy variables (`HTTPS_PROXY` and friends) are ignored. Zig 0.16's `std.http.Client` does
+not start TLS inside a proxy tunnel, so honouring them would send the request, key included,
+in plain text to the proxy.
 
 ## Requirements
 

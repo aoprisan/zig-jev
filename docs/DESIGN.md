@@ -94,21 +94,39 @@ pub const Options = struct {
     api_key: ?[]const u8 = null,     // null -> TYPESAFE_API_KEY
     base_url: ?[]const u8 = null,    // null -> TYPESAFE_BASE_URL or https://api.typesafe.ai
     model: ?[]const u8 = null,       // null -> TYPESAFE_DEFAULT_MODEL or jev-latest
-    timeout: std.Io.Duration = .fromSeconds(10),   // per attempt
-    max_retries: u8 = 2,
+    environ: ?*const std.process.Environ.Map = null, // init.environ_map; null -> no env lookup
     extra_headers: []const std.http.Header = &.{},
+    timeout: std.Io.Duration = .fromSeconds(10),   // per attempt (M3)
+    max_retries: u8 = 2,                            // (M3)
 };
 
 pub const Client = struct {
-    pub fn init(gpa: std.mem.Allocator, opts: Options) !Client;
+    last_error: ErrorInfo,   // status, message, request id, retry-after, transport error
+    pub fn init(gpa: std.mem.Allocator, io: std.Io, opts: Options) InitError!Client;
     pub fn deinit(c: *Client) void;
-    pub fn ask(c: *Client, comptime T: type, io: std.Io, req: Request) !T;
-    pub fn askRaw(c: *Client, io: std.Io, req: RawRequest) !std.json.Parsed(std.json.Value);
+    pub fn ask(c: *Client, comptime T: type, req: Request) AskError!T;
+    pub fn askResponse(c: *Client, comptime T: type, req: Request) AskError!Response(T);
+    pub fn askRaw(c: *Client, req: RawRequest) !std.json.Parsed(std.json.Value);   // M4
 };
 ```
 
-- Env lookup: take the environment from `std.process.Init` (0.16 "juicy main") if
-  available; check how 0.16 exposes env vars before writing this.
+- `io` is given to `init`, not to each call: `std.http.Client` in 0.16 holds its `Io`, so a
+  per-call `io` could not be honoured. The client stays in place after `init` (it is used
+  through a pointer) and is not safe to share between concurrent tasks, because
+  `last_error` belongs to the most recent call.
+- Env lookup: 0.16 has no global environment; `main` receives it in `std.process.Init`.
+  The caller passes `init.environ_map` as `environ`. Explicit options win; an empty or
+  blank variable counts as unset.
+- Errors: `InitError` is `MissingApiKey`, `InvalidApiKey`, `InvalidBaseUrl`,
+  `InvalidHeader`, `OutOfMemory`. `AskError` is `InvalidState`, `BadRequest` (400),
+  `Unauthorized` (401), `PermissionDenied` (403), `NotFound` (404), `UnprocessableEntity`
+  (422), `RateLimited` (429), `ServerError` (5xx), `UnexpectedStatus`,
+  `UnexpectedResponse`, `ConnectionFailed`, `Canceled`, `OutOfMemory`. Zig errors carry no
+  payload, so the detail is in `client.last_error`.
+- Proxies: `HTTPS_PROXY`-style variables are deliberately not read. In 0.16
+  `std.http.Client.connectProxied` returns the CONNECT tunnel with the proxy's own
+  protocol, so an `https://` request through an `http://` proxy is written to the tunnel
+  without TLS. Revisit when std fixes this.
 - Retries follow the reference SDKs (`wire.md` section 10): 2 retries; 408, 429, every
   5xx (529 is TypeSafe's overload status), connection errors and timeouts; never
   400/401/403/404/413/415/422. Backoff 0.5 s doubling to 5 s with 25% subtractive
@@ -138,9 +156,9 @@ pub const Client = struct {
 
 | M  | Content | Done when | Status |
 |----|---------|-----------|--------|
-| M0 | Read docs + reference SDKs; write `docs/wire.md` | Real examples for all three question kinds and errors | Done 2026-12-15 (not yet checked against the live API) |
+| M0 | Read docs + reference SDKs; write `docs/wire.md` | Real examples for all three question kinds and errors | Done 2026-12-15; checked live in M2 |
 | M1 | Types + comptime mapping incl. `jev_meta` + JSON encode/decode | Fixture tests pass | Done 2026-12-15 |
-| M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | |
+| M2 | Client: HTTP, auth, env config, errors | `examples/triage.zig` works live | Done 2026-12-15 over plain HTTP to a local forwarder; direct `https://` from Zig still to be run on a machine without a mandatory proxy |
 | M3 | Retries, backoff, timeouts, mock-server tests | 429/5xx/timeout tests pass | |
 | M4 | `askRaw`, docs, examples, package release (`zig fetch` works) | Tagged v0.1.0 | |
 | M5 | norn tests + blog post "Typed AI decisions with Zig comptime" | After norn M3 | |

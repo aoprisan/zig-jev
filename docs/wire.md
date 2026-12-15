@@ -12,8 +12,9 @@ Read on 2026-12-15.
 | **[py]** | Official Python SDK `typesafe-sdk` 0.7.6 (PyPI) | Client behaviour: headers, retries, error message extraction. |
 | **[rs]** / **[scala]** | `aoprisan/typesafe-ai-rust-sdk`, `aoprisan/typesafe-ai-scala-sdk` (both 0.6.0, mirror `typesafe-sdk` 0.7.1) | Agree with [py] on everything below unless a difference is noted. |
 
-Not verified: nothing here was sent to the live API (no `TYPESAFE_API_KEY` in this
-session). Items that rest on SDK code only, with no statement in [api] or [docs], are
+Checked live on 2026-12-15 (M2): `GET /v1/models`, `POST /v1/systemone` with noul, choice
+and score questions, the 400 for an unknown model and the `x-typesafe-request-id` header.
+The other error statuses, images and box questions have not been sent to the live API. Items that rest on SDK code only, with no statement in [api] or [docs], are
 marked *(SDK only)*.
 
 ## 1. Endpoints and auth
@@ -336,12 +337,13 @@ Pricing is per input token; output tokens are free [docs].
 ```json
 {
   "models": [
-    { "name": "jev-latest", "description": "General-purpose system one model.", "release_date": "2026-09-15" }
+    { "name": "jev-latest", "description": "The latest iteration of TypeSafe's System One Model: Jev", "release_date": "2026-10-22T02:00:00+00:00" }
   ]
 }
 ```
 
-All three fields of an entry are required strings; `release_date` is `YYYY-MM-DD`.
+All three fields of an entry are required strings. The live API returns `release_date` as
+a full timestamp with offset (seen 2026-12-15), although the OpenAPI example shows a date.
 The endpoint currently lists aliases only; versioned ids are accepted whether listed
 or not [docs].
 

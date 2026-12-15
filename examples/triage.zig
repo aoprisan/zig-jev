@@ -1,5 +1,4 @@
-// Target shape of the triage example. The rubric matches the library as of M1; the
-// client (`jev.Client`) arrives in M2, so this does not compile yet.
+// Support ticket triage. Run with `just example triage`; needs TYPESAFE_API_KEY.
 const std = @import("std");
 const jev = @import("jev");
 
@@ -26,16 +25,28 @@ const Triage = struct {
 };
 
 pub fn main(init: std.process.Init) !void {
-    var client = try jev.Client.init(init.gpa, .{});
+    var client = try jev.Client.init(init.gpa, init.io, .{ .environ = init.environ_map });
     defer client.deinit();
 
-    const d = try client.ask(Triage, init.io, .{
+    const r = client.askResponse(Triage, .{
         .state = .{ .text = "I was charged twice for one order. Please fix this today." },
-    });
+    }) catch |err| {
+        const e = &client.last_error;
+        std.debug.print("{t}: status={?d} message={s} request_id={s} transport={?t}\n", .{ err, e.status, e.message(), e.requestId(), e.transport });
+        return err;
+    };
+    const d = r.answers;
 
-    std.debug.print("urgent={d:.2} category={s} severity={d:.2}\n", .{
+    std.debug.print("urgent={d:.2} category={t} ({d:.2}) severity={d:.2} of {d}\n", .{
         d.urgent.probability,
-        @tagName(d.category.value),
+        d.category.value,
+        d.category.confidence,
         d.severity.value,
+        d.severity.level_count - 1,
+    });
+    std.debug.print("model={s} input_tokens={?d} request_id={s}\n", .{
+        r.model(),
+        r.usage.input_tokens,
+        client.last_error.requestId(),
     });
 }

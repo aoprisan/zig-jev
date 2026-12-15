@@ -31,3 +31,21 @@
   Runware and Cloudflare were dropped because TypeSafe's docs do not mention them.
 - Decisions made here that are open to change: `f32` for all numbers; typed rubrics take
   string instructions only; a choice answer must carry a probability for every option.
+
+## 2026-12-15: M2 client
+
+- `src/Client.zig`, `src/errors.zig`: `Client.init(gpa, io, options)`, `ask`, `askResponse`,
+  `last_error` (status, server message, request id, retry-after, transport error). One
+  request per call; retries and timeouts are M3.
+- API differs from the first design: `io` goes to `init` because `std.http.Client` holds
+  it, and the environment is passed in as `options.environ` because 0.16 has no global one.
+- Proxy variables are not read. `std.http.Client` in 0.16 does not start TLS inside a
+  CONNECT tunnel; a request to `https://api.github.com` through this container's proxy
+  was reset, and reading `connectProxied` shows why.
+- Live check: this container reaches the internet only through such a proxy, so
+  `examples/triage.zig` and `zig build live` (2 tests) were run with `TYPESAFE_BASE_URL`
+  pointing at a local plain-HTTP forwarder to `api.typesafe.ai`. Answers, usage, request
+  id, 400 and 404 mapping all worked. Not exercised: Zig's own TLS connection to
+  `api.typesafe.ai`. Run `just live` on a machine with direct access to close that.
+- `docs/wire.md`: `/v1/models` returns `release_date` as a timestamp, not a date.
+- `zig build live` now has real tests; they skip unless `TYPESAFE_API_KEY` is set.
